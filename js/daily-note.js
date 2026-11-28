@@ -43,10 +43,34 @@ export async function openDailyNote(){
   state.notes.unshift(note);
   await saveOneNote(note);buildIndex();renderAll();selectNote(note.id);
 }
+// ── Capture input + Vietnamese IME (Telex/VNI) ──
+// The last word of a sentence is still an active IME composition when Enter is pressed.
+// Appending on that keydown re-renders the input mid-composition; the IME then commits the
+// word into the NEW input and (macOS/Safari) fires another Enter, saving it as its own line.
+// So: Enter during composition only marks a pending submit, and we append on compositionend
+// once the word is committed. One Enter press = one entry, with or without an IME.
+let pendingDailySubmit=null;
+let lastAppendAt=0;
+export function dailyCaptureKeydown(e,id){
+  if(e.key!=='Enter')return;
+  e.preventDefault();
+  if(e.isComposing){pendingDailySubmit=id;return;}
+  // Safari fires keydown (keyCode 229, isComposing=false) AFTER compositionend — the text is
+  // already committed, so this is a normal submit. The guard below stops double-appends.
+  pendingDailySubmit=null;
+  appendDailyEntry(id);
+}
+export function dailyCaptureCompositionEnd(){
+  if(!pendingDailySubmit)return;
+  const id=pendingDailySubmit; pendingDailySubmit=null;
+  setTimeout(()=>appendDailyEntry(id),0);
+}
 export function appendDailyEntry(id){
   const note=state.notes.find(n=>n.id===id); if(!note)return;
+  const nowMs=Date.now(); if(nowMs-lastAppendAt<150)return; // one key press → at most one entry
   const input=document.getElementById('dailyCaptureInput');
   const val=input.value.trim(); if(!val)return;
+  lastAppendAt=nowMs;
   const now=new Date();
   const hh=String(now.getHours()).padStart(2,'0'), mm=String(now.getMinutes()).padStart(2,'0');
   note.body=(note.body?note.body+'\n':'')+`[${hh}:${mm}] ${val} ^${genLineId()}`;
@@ -57,6 +81,8 @@ export function appendDailyEntry(id){
 export function initDailyNote(){
   window.openDailyNote=openDailyNote;
   window.appendDailyEntry=appendDailyEntry;
+  window.dailyCaptureKeydown=dailyCaptureKeydown;
+  window.dailyCaptureCompositionEnd=dailyCaptureCompositionEnd;
 
   document.getElementById('dailyNoteBtn').onclick=openDailyNote;
 }
