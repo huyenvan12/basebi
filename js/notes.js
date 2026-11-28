@@ -229,6 +229,13 @@ export function sqlHL(code){
       .replace(numRe, function(m){return '<span class="num">'+m+'</span>';});
   }).join('');
 }
+// List-card excerpt. Daily-log lines carry a trailing "^ln-xxxxxxxx" line ID (used for
+// task linkage) — strip it per line so it never leaks into the preview text.
+export function noteExcerpt(n){
+  const raw=n.body||n.code||'';
+  const text=n.daily_date?raw.split('\n').map(stripLineId).join('\n'):raw;
+  return text.slice(0,55).replace(/\n/g,' ');
+}
 export function fmtDate(d){return d?d.slice(0,10):'';}
 export function allTags(list){const t={};(list||state.notes.filter(n=>!n.deleted)).forEach(n=>(n.tags||[]).forEach(tag=>{t[tag]=(t[tag]||0)+1;}));return t;}
 
@@ -281,7 +288,7 @@ export function renderNoteList(){
   document.getElementById('noteItems').innerHTML=filtered.length===0
     ?'<div class="empty-list">No notes found</div>'
     :filtered.map(n=>{
-      const excerpt=(n.body||n.code||'').slice(0,55).replace(/\n/g,' ');
+      const excerpt=noteExcerpt(n);
       return`<div class="note-item ${n.id===state.activeNoteId?'active':''}" onclick="selectNote('${n.id}')">
         <div class="note-item-title">${n.pinned?'<span class="note-item-pin">📌</span> ':''} ${hl(n.title,state.searchQuery)}</div>
         <div class="note-item-meta">
@@ -299,7 +306,7 @@ export function renderNoteList(){
     cardsWrap.innerHTML=filtered.length===0
       ?'<div class="empty-list">No notes found</div>'
       :filtered.map(n=>{
-        const excerpt=(n.body||n.code||'').slice(0,55).replace(/\n/g,' ');
+        const excerpt=noteExcerpt(n);
         return`<div class="card mob-team-card ${n.id===state.activeNoteId?'is-selected':''}" onclick="selectNote('${n.id}')">
           <div class="mob-team-card-title">${n.pinned?'📌 ':''}${hl(n.title,state.searchQuery)}</div>
           <div class="mob-team-card-meta">
@@ -345,7 +352,7 @@ export function renderDetail(note){
   </div>`:'';
   const modLine=note.modified&&note.modified!==note.created?`<span>modified ${fmtDate(note.modified)}</span>`:'';
   const captureBar=note.daily_date?`<div class="capture-bar">
-      <input type="text" id="dailyCaptureInput" placeholder="Log a timestamped entry…" autocomplete="off" onkeydown="if(event.key==='Enter')appendDailyEntry('${note.id}')">
+      <input type="text" id="dailyCaptureInput" placeholder="Log a timestamped entry…" autocomplete="off" onkeydown="dailyCaptureKeydown(event,'${note.id}')" oncompositionend="dailyCaptureCompositionEnd()">
       <span class="capture-hint">Enter to append</span>
     </div>`:'';
   const isOwner=note.owner_id===state.currentUserId;
@@ -425,7 +432,7 @@ export function renderTeamList(){
   document.getElementById('teamItems').innerHTML=list.length===0
     ?'<div class="empty-list">No team-shared notes yet</div>'
     :list.map(n=>{
-      const excerpt=(n.body||n.code||'').slice(0,55).replace(/\n/g,' ');
+      const excerpt=noteExcerpt(n);
       return`<div class="note-item ${n.id===state.activeTeamNoteId?'active':''}" onclick="selectTeamNote('${n.id}')">
         <div class="note-item-title">${hl(n.title,'')}</div>
         <div class="note-item-meta">
@@ -443,7 +450,7 @@ export function renderTeamList(){
     cardsWrap.innerHTML=list.length===0
       ?'<div class="empty-list">No team-shared notes yet</div>'
       :list.map(n=>{
-        const excerpt=(n.body||n.code||'').slice(0,55).replace(/\n/g,' ');
+        const excerpt=noteExcerpt(n);
         return`<div class="card mob-team-card ${n.id===state.activeTeamNoteId?'is-selected':''}" onclick="selectTeamNote('${n.id}')">
           <div class="mob-team-card-title">${hl(n.title,'')}</div>
           <div class="mob-team-card-meta">
